@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"> <!-- 한글이 깨지지 않게 하는 설정 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>mincraft</title> <!-- 바뀜: 게임 이름 -->
+  <link rel="stylesheet" href="style.css"> <!-- 화면 모양 파일 연결 -->
+</head>
+<body>
+  <!-- 3D 화면(canvas)이 들어갈 자리 -->
+  <div id="game-container"></div>
+
+  <!-- 화면 가운데 조준점 -->
+  <div id="crosshair"></div>
+
+  <!-- 단축칸에서 고른 아이템 이름이 잠깐 뜨는 곳 -->
+  <div id="item-name"></div>
+
+  <!-- 하트 · 배고픔 · 공기방울 (그림은 main.js가 그려 넣음) --> <!-- 새로 추가 -->
+  <div id="status-bars"> <!-- 새로 추가 -->
+    <div id="air-bar"></div> <!-- 새로 추가: 물속에서만 보임 -->
+    <div id="armor-bar"></div> <!-- 새로 추가: 갑옷 점수 (입었을 때만) -->
+    <div id="health-bar"></div> <!-- 새로 추가 -->
+    <div id="hunger-bar"></div> <!-- 새로 추가 -->
+  </div> <!-- 새로 추가 -->
+
+  <!-- 화면 아래 단축칸 9칸 (칸은 main.js가 만들어 넣음) -->
+  <div id="hotbar"></div>
+
+  <!-- 채팅 기록과 입력창 (/ 또는 T) --> <!-- 새로 추가 -->
+  <div id="chat-log"></div> <!-- 새로 추가 -->
+  <input id="chat-input" class="hidden" type="text" maxlength="100" autocomplete="off" spellcheck="false"> <!-- 새로 추가 -->
+
+  <!-- F3 정보창 (좌표·FPS) -->
+  <div id="debug-info" class="hidden"></div>
+
+  <!-- 시작 화면: 타이틀 메뉴 --> <!-- 바뀜 -->
+  <div id="start-screen" class="overlay menu-screen"> <!-- 바뀜 -->
+    <div class="cover-logo"> <!-- 새로 추가: 표지 로고 (블록을 쌓은 입체 글씨) -->
+      <h1 class="game-title" data-text="mincraft">mincraft</h1> <!-- 바뀜: 게임 이름 -->
+      <div class="cover-sub">블록으로 짓는 나만의 세상</div> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+    <div class="menu-buttons"> <!-- 새로 추가 -->
+      <button class="menu-btn" data-go="single">싱글플레이</button> <!-- 새로 추가 -->
+      <button class="menu-btn" data-go="multi">멀티플레이</button> <!-- 새로 추가 -->
+      <button class="menu-btn" data-go="options">설정</button> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+    <div class="help"> <!-- 조작법 -->
+      <div><b>WASD</b> 이동 · <b>스페이스</b> 점프 · <b>W 두 번</b> 달리기 · <b>Shift</b> 웅크리기</div>
+      <div><b>좌클릭</b> 부수기·때리기 · <b>우클릭</b> 설치·사용 · <b>E</b> 인벤토리 · <b>Q</b> 버리기</div> <!-- 바뀜 -->
+      <div><b>F1</b> 위치·정보 · <b>F5</b> 시점 바꾸기 · <b>Esc</b> 게임 메뉴 · <b>/</b> 명령어 · <b>M</b> 소리</div> <!-- 바뀜 -->
+    </div>
+  </div>
+
+  <!-- 싱글플레이: 세계 고르기 --> <!-- 새로 추가 -->
+  <div id="world-select-screen" class="overlay menu-screen hidden"> <!-- 새로 추가 -->
+    <h2>세계 선택</h2> <!-- 새로 추가 -->
+    <div id="world-list"></div> <!-- 새로 추가: 저장된 세계 목록 (main.js가 채움) -->
+    <div class="menu-row"> <!-- 새로 추가 -->
+      <button class="menu-btn" id="play-world-btn">선택한 세계 플레이</button> <!-- 새로 추가 -->
+      <button class="menu-btn" data-go="create">새로운 세계 만들기</button> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+    <div class="menu-row"> <!-- 새로 추가 -->
+      <button class="menu-btn small" id="delete-world-btn">삭제</button> <!-- 새로 추가 -->
+      <button class="menu-btn small" data-go="title">취소</button> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+  </div> <!-- 새로 추가 -->
+
+  <!-- 새로운 세계 만들기 + 세계 설정 --> <!-- 새로 추가 -->
+  <div id="create-world-screen" class="overlay menu-screen hidden"> <!-- 새로 추가 -->
+    <h2>새로운 세계 만들기</h2> <!-- 새로 추가 -->
+    <label class="field">세계 이름 <input id="new-world-name" type="text" maxlength="24" value="새로운 세계"></label> <!-- 새로 추가 -->
+    <label class="field">게임 모드 <!-- 새로 추가 -->
+      <select id="new-world-mode"><option value="survival">서바이벌</option><option value="creative">크리에이티브</option></select> <!-- 새로 추가 -->
+    </label> <!-- 새로 추가 -->
+    <label class="field">난이도 <!-- 새로 추가 -->
+      <select id="new-world-difficulty"><option value="하">하 (쉬움)</option><option value="중" selected>중 (보통)</option><option value="상">상 (어려움)</option></select> <!-- 새로 추가 -->
+    </label> <!-- 새로 추가 -->
+    <label class="field">세계 씨앗 <input id="new-world-seed" type="text" maxlength="20" placeholder="비우면 무작위"></label> <!-- 새로 추가 -->
+    <label class="field">처음 시간 <!-- 새로 추가 -->
+      <select id="new-world-time"><option value="1000">아침</option><option value="6000">점심</option><option value="12000">저녁</option><option value="18000">밤</option></select> <!-- 새로 추가 -->
+    </label> <!-- 새로 추가 -->
+    <label class="field check"><input id="new-world-villages" type="checkbox" checked> 마을 만들기</label> <!-- 새로 추가 -->
+    <label class="field check"><input id="new-world-bonus" type="checkbox"> 시작 상자 (나무 도구·사과·횃불 받기)</label> <!-- 새로 추가 -->
+    <div class="menu-row"> <!-- 새로 추가 -->
+      <button class="menu-btn" id="create-world-btn">세계 만들기</button> <!-- 새로 추가 -->
+      <button class="menu-btn" data-go="single">취소</button> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+  </div> <!-- 새로 추가 -->
+
+  <!-- 멀티플레이 --> <!-- 새로 추가 -->
+  <div id="multi-screen" class="overlay menu-screen hidden"> <!-- 새로 추가 -->
+    <h2>멀티플레이</h2> <!-- 새로 추가 -->
+    <div class="server-box"> <!-- 새로 추가 -->
+      <div class="server-name">서버 목록이 비어 있습니다</div> <!-- 새로 추가 -->
+      <div class="server-desc">이 게임은 서버 없이 브라우저 하나에서 돌아가서, 함께 하려면 따로 서버 프로그램이 필요합니다.</div> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+    <label class="field">서버 주소 <input id="server-address" type="text" placeholder="예) 192.168.0.10:3000"></label> <!-- 새로 추가 -->
+    <div class="menu-row"> <!-- 새로 추가 -->
+      <button class="menu-btn" id="join-server-btn">접속</button> <!-- 새로 추가 -->
+      <button class="menu-btn" data-go="title">취소</button> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+    <div id="multi-message" class="menu-message"></div> <!-- 새로 추가 -->
+  </div> <!-- 새로 추가 -->
+
+  <!-- 설정 (타이틀과 게임 메뉴에서 같이 씀) --> <!-- 새로 추가 -->
+  <div id="options-screen" class="overlay menu-screen hidden"> <!-- 새로 추가 -->
+    <h2>설정</h2> <!-- 새로 추가 -->
+    <label class="field slider">효과음 <input id="opt-sound" type="range" min="0" max="100"><span></span></label> <!-- 새로 추가 -->
+    <label class="field slider">배경음악 <input id="opt-music" type="range" min="0" max="100"><span></span></label> <!-- 새로 추가 -->
+    <label class="field slider">마우스 감도 <input id="opt-mouse" type="range" min="10" max="300"><span></span></label> <!-- 새로 추가 -->
+    <label class="field slider">시야각 <input id="opt-fov" type="range" min="50" max="110"><span></span></label> <!-- 새로 추가 -->
+    <label class="field slider">렌더 거리 <input id="opt-render" type="range" min="2" max="8"><span></span></label> <!-- 새로 추가 -->
+    <label class="field slider">햇빛 셰이더 <input id="opt-shader" type="range" min="0" max="100"><span></span></label> <!-- 새로 추가: 0이면 끔 -->
+    <div class="menu-row"> <!-- 새로 추가 -->
+      <button class="menu-btn" id="options-done-btn">완료</button> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+  </div> <!-- 새로 추가 -->
+
+  <!-- 죽었을 때 화면 --> <!-- 새로 추가 -->
+  <div id="death-screen" class="overlay hidden"> <!-- 새로 추가 -->
+    <h2 class="death-title">쓰러졌습니다!</h2> <!-- 새로 추가 -->
+    <button id="respawn-button">다시 시작</button> <!-- 새로 추가 -->
+  </div> <!-- 새로 추가 -->
+
+  <!-- 게임 메뉴 (게임 중 Esc) --> <!-- 바뀜: 일시정지 대신 -->
+  <div id="pause-screen" class="overlay menu-screen hidden"> <!-- 바뀜 -->
+    <h2>게임 메뉴</h2> <!-- 바뀜 -->
+    <div class="menu-buttons"> <!-- 새로 추가 -->
+      <button class="menu-btn" id="resume-btn">게임으로 돌아가기</button> <!-- 새로 추가 -->
+      <button class="menu-btn" data-go="options">설정</button> <!-- 새로 추가 -->
+      <button class="menu-btn" id="quit-title-btn">저장하고 타이틀로</button> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+  </div>
+
+  <!-- 창을 Esc로 닫은 뒤: 화면을 클릭하면 바로 이어서 (메뉴 없이) --> <!-- 새로 추가 -->
+  <div id="click-resume" class="hidden"></div> <!-- 바뀜: 안내 문구 없음 -->
+
+  <!-- 인벤토리 / 제작대 창 -->
+  <div id="inventory-screen" class="hidden">
+    <div class="inventory-panel">
+      <div id="inventory-title">인벤토리</div>
+      <!-- 조합 칸(2×2 또는 3×3) → 결과 칸 -->
+      <div id="crafting-area" class="crafting-area"> <!-- 바뀜: id 추가 (화로일 때 숨김) -->
+        <div id="armor-slots"></div> <!-- 새로 추가: 갑옷 4칸 (투구·흉갑·각반·장화) -->
+        <canvas id="player-preview" width="110" height="200"></canvas> <!-- 새로 추가: 내 캐릭터 -->
+        <div id="crafting-grid"></div>
+        <div class="crafting-arrow">➜</div>
+        <div id="crafting-result"></div>
+      </div>
+      <!-- 화로: 위 재료, 아래 연료, 오른쪽 결과 --> <!-- 새로 추가 -->
+      <div id="furnace-area" class="crafting-area hidden"> <!-- 새로 추가 -->
+        <div class="furnace-left"> <!-- 새로 추가 -->
+          <div id="furnace-input"></div> <!-- 새로 추가 -->
+          <div class="furnace-flame-box"><div id="furnace-flame"></div></div> <!-- 새로 추가: 남은 불 -->
+          <div id="furnace-fuel"></div> <!-- 새로 추가 -->
+        </div> <!-- 새로 추가 -->
+        <div class="furnace-arrow"><div id="furnace-progress"></div></div> <!-- 새로 추가: 녹는 진행 -->
+        <div id="furnace-output"></div> <!-- 새로 추가 -->
+      </div> <!-- 새로 추가 -->
+      <!-- 크리에이티브 모드: 위쪽 종류 탭 + 검색 + 아이템 목록 --> <!-- 바뀜 -->
+      <div id="creative-tabs" class="hidden"></div> <!-- 새로 추가: 건축 블록·자연·기능·도구·전투·음식·재료·검색·생존 인벤토리 -->
+      <input id="creative-search" class="hidden" type="text" placeholder="아이템 이름으로 검색" autocomplete="off" spellcheck="false"> <!-- 새로 추가 -->
+      <div id="creative-items" class="hidden"></div> <!-- 새로 추가 -->
+      <div id="chest-area" class="hidden"></div> <!-- 새로 추가: 상자 27칸 -->
+      <!-- 가방 27칸 -->
+      <div id="main-inventory"></div>
+      <!-- 단축칸 9칸 (가방 창 안에서 보이는 것) -->
+      <div id="inventory-hotbar"></div>
+      <div class="inventory-help">좌클릭: 집기/놓기 · 우클릭: 반 집기/하나 놓기 · Shift+클릭: 빠르게 옮기기 · 창 밖 클릭: 버리기</div>
+    </div>
+  </div>
+
+  <!-- 주민 거래 창 --> <!-- 새로 추가 -->
+  <div id="trade-screen" class="hidden"> <!-- 새로 추가 -->
+    <div class="inventory-panel trade-panel"> <!-- 새로 추가 -->
+      <div id="trade-title">주민</div> <!-- 새로 추가 -->
+      <div id="trade-list"></div> <!-- 새로 추가: 거래 목록 (main.js가 채움) -->
+      <div class="inventory-help">에메랄드는 동굴 깊은 곳 에메랄드 광석에서 나옵니다 · E 또는 Esc: 닫기</div> <!-- 새로 추가 -->
+    </div> <!-- 새로 추가 -->
+  </div> <!-- 새로 추가 -->
+
+  <!-- 잠들 때 화면이 어두워짐 --> <!-- 새로 추가 -->
+  <div id="sleep-overlay"></div> <!-- 새로 추가 -->
+
+  <!-- 인벤토리에서 마우스로 집은 아이템 -->
+  <div id="cursor-item"></div>
+
+  <!-- Three.js 를 CDN에서 불러옴 (버전 고정: r128). 반드시 main.js 보다 위에! -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <!-- 게임 로직 -->
+  <script src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,956 @@
+/* ===== 기본: 화면 꽉 채우기, 스크롤 없애기 ===== */
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;            /* 스크롤바가 생기지 않게 */
+  background: #000;
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  user-select: none;           /* 드래그로 글자가 선택되지 않게 */
+}
+
+#game-container canvas {
+  display: block;
+}
+
+.hidden {
+  display: none !important;    /* 숨김 표시용 공용 클래스 */
+}
+
+/* ===== 조준점: 가운데 + 모양, 배경과 반대색으로 보이게 ===== */
+#crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  mix-blend-mode: difference;  /* 밝은 곳에선 어둡게, 어두운 곳에선 밝게 */
+}
+
+#crosshair::before,
+#crosshair::after {
+  content: "";
+  position: absolute;
+  background: #fff;
+}
+
+#crosshair::before {           /* 가로 막대 */
+  left: 0;
+  top: 8px;
+  width: 18px;
+  height: 2px;
+}
+
+#crosshair::after {            /* 세로 막대 */
+  left: 8px;
+  top: 0;
+  width: 2px;
+  height: 18px;
+}
+
+/* ===== 아이템 칸(슬롯) 공통 모양 ===== */
+.slot {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  background: rgba(20, 24, 30, 0.55);
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+}
+
+.slot img {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;  /* 도트가 흐려지지 않게 */
+  pointer-events: none;
+}
+
+.slot .count {                 /* 아이템 개수 숫자 */
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  color: #fff;
+  font: bold 14px monospace;
+  text-shadow: 2px 2px 0 #222;
+  pointer-events: none;
+}
+
+.slot .durability {            /* 도구 내구도 막대 */
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 3px;
+  height: 3px;
+  background: #111;
+  pointer-events: none;
+}
+
+.slot .durability div {
+  height: 100%;
+}
+
+/* ===== 화면 아래 단축칸 ===== */
+#hotbar {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+#hotbar .slot.selected {       /* 지금 고른 칸 */
+  border: 3px solid #ffffff;
+  background: rgba(255, 255, 255, 0.22);
+  transform: scale(1.08);
+}
+
+/* ===== 고른 아이템 이름 ===== */
+#item-name {
+  position: fixed;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 16px;
+  font-weight: bold;
+  text-shadow: 2px 2px 0 #222;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+#item-name.show {
+  opacity: 1;
+}
+
+/* ===== F3 정보창 ===== */
+#debug-info {
+  position: fixed;
+  left: 6px;
+  top: 6px;
+  padding: 6px 8px;
+  color: #fff;
+  font: 13px/1.5 monospace;
+  background: rgba(0, 0, 0, 0.45);
+  white-space: pre;
+  pointer-events: none;
+}
+
+/* ===== 시작·일시정지 화면 ===== */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(10, 14, 22, 0.55);
+  cursor: pointer;
+  text-align: center;
+}
+
+.overlay h1 {
+  margin: 0 0 10px;
+  font-size: 64px;
+  letter-spacing: 4px;
+  text-shadow: 4px 4px 0 #2b3a1c;
+}
+
+.overlay h2 {
+  margin: 0 0 10px;
+  font-size: 40px;
+}
+
+.overlay .help {
+  margin-top: 24px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: #dde;
+}
+
+.overlay .recipe-help {
+  margin-top: 8px;
+  color: #ffe9a8;
+}
+
+.blink {
+  animation: blink 1.4s infinite;
+}
+
+@keyframes blink {
+  50% { opacity: 0.35; }
+}
+
+/* ===== 인벤토리 / 제작대 창 ===== */
+#inventory-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.inventory-panel {
+  padding: 14px 16px;
+  background: #3a3f47;
+  border: 3px solid #6b7380;
+  border-radius: 8px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+#inventory-title {
+  margin-bottom: 10px;
+  color: #f0f0f0;
+  font-weight: bold;
+}
+
+.inventory-panel .slot {
+  background: #23272d;
+  border-color: #555c66;
+  cursor: pointer;
+}
+
+.inventory-panel .slot:hover {
+  background: #4b5360;
+}
+
+.crafting-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+#crafting-grid {
+  display: grid;
+  gap: 3px;                    /* 칸 수(2×2, 3×3)는 main.js가 정함 */
+}
+
+.crafting-arrow {
+  color: #ccc;
+  font-size: 30px;
+}
+
+#crafting-result .slot {
+  width: 56px;
+  height: 56px;
+}
+
+#crafting-result .slot img {
+  left: 10px;
+  top: 10px;
+}
+
+#main-inventory,
+#inventory-hotbar {
+  display: grid;
+  grid-template-columns: repeat(9, 44px);
+  gap: 3px;
+}
+
+#inventory-hotbar {
+  margin-top: 10px;            /* 가방과 단축칸 사이 간격 */
+}
+
+.inventory-help {
+  margin-top: 10px;
+  color: #aab;
+  font-size: 12px;
+}
+
+/* ===== 마우스로 집은 아이템 ===== */
+#cursor-item {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;        /* 클릭이 아래 칸으로 통과하게 */
+  z-index: 10;
+}
+
+#cursor-item img {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+#cursor-item .count {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  color: #fff;
+  font: bold 14px monospace;
+  text-shadow: 2px 2px 0 #222;
+}
+
+/* ===== 새로 추가: 하트·배고픔·공기방울 (단축칸 바로 위) ===== */
+#status-bars {
+  position: fixed;
+  left: 50%;
+  bottom: 62px;                /* 단축칸 위 */
+  width: 456px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+#health-bar,
+#hunger-bar,
+#air-bar {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  gap: 1px;
+}
+
+#health-bar { left: 0; }
+#hunger-bar { right: 0; flex-direction: row-reverse; }   /* 배고픔은 오른쪽부터 */
+#air-bar { right: 0; bottom: 22px; flex-direction: row-reverse; }
+
+#status-bars img {
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;  /* 도트 그대로 크게 */
+}
+
+#health-bar.low img:nth-child(odd) {   /* 체력이 적으면 하트가 떨림 */
+  animation: heart-shake 0.25s infinite;
+}
+
+@keyframes heart-shake {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+/* ===== 새로 추가: 채팅 ===== */
+#chat-log {
+  position: fixed;
+  left: 8px;
+  bottom: 120px;
+  width: 460px;
+  max-height: 260px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+  font: 15px "Malgun Gothic", sans-serif;
+  color: #fff;
+}
+
+#chat-log div {
+  padding: 2px 6px;
+  background: rgba(0, 0, 0, 0.45);
+  text-shadow: 1px 1px 0 #222;
+  transition: opacity 1s;
+}
+
+#chat-log div.old { opacity: 0; }                 /* 오래된 줄은 사라짐 */
+#chat-log.open div.old { opacity: 1; }            /* 채팅창을 열면 다시 보임 */
+
+#chat-input {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 6px 8px;
+  border: none;
+  outline: none;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font: 16px "Malgun Gothic", sans-serif;
+  z-index: 20;
+}
+
+/* ===== 새로 추가: 죽음 화면 ===== */
+#death-screen {
+  background: rgba(120, 0, 0, 0.55);
+}
+
+.death-title {
+  font-size: 44px;
+}
+
+#respawn-button {
+  margin-top: 18px;
+  padding: 10px 40px;
+  border: 2px solid #222;
+  background: #8a8f98;
+  color: #fff;
+  font: bold 18px "Malgun Gothic", sans-serif;
+  text-shadow: 1px 1px 0 #333;
+  cursor: pointer;
+}
+
+#respawn-button:hover { background: #a8b0d8; }
+
+/* ===== 새로 추가: E 화면의 내 캐릭터 ===== */
+#player-preview {
+  width: 110px;
+  height: 200px;
+  margin-right: 20px;
+  background: #23272d;
+  border: 2px solid #555c66;
+}
+
+/* ===== 새로 추가: 화로 ===== */
+.furnace-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.furnace-flame-box {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  background: #23272d;
+}
+
+#furnace-flame {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  background: linear-gradient(#ffe25a, #ff7a1a);   /* 남은 불 (아래에서 줄어듦) */
+}
+
+.furnace-arrow {
+  width: 60px;
+  height: 12px;
+  background: #23272d;
+}
+
+#furnace-progress {
+  width: 0;
+  height: 100%;
+  background: #e8e8e8;          /* 녹는 진행 */
+}
+
+#furnace-output .slot {
+  width: 56px;
+  height: 56px;
+}
+
+#furnace-output .slot img {
+  left: 10px;
+  top: 10px;
+}
+
+/* ===== 새로 추가: 크리에이티브 아이템 목록 ===== */
+#creative-items {
+  display: grid;
+  grid-template-columns: repeat(9, 44px);
+  grid-auto-rows: 44px;          /* 새로 추가 */
+  gap: 3px;
+  height: 232px;                 /* 바뀜: 5줄이 보이고 나머지는 스크롤 */
+  align-content: start;          /* 새로 추가 */
+  overflow-y: auto;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #555c66;
+}
+
+/* ===== 타이틀·세계 선택·설정 메뉴 ===== 새로 추가 */
+.menu-screen {                                   /* 새로 추가: 메뉴 화면 공통 */
+  background: rgba(20, 16, 12, 0.55);            /* 새로 추가: 뒤의 세계가 비쳐 보이게 */
+  gap: 10px;                                     /* 새로 추가 */
+}
+.game-title {                                    /* 새로 추가: 큰 게임 이름 */
+  font-size: 72px;                               /* 새로 추가 */
+  letter-spacing: 4px;                           /* 새로 추가 */
+  color: #e9e4d6;                                /* 새로 추가 */
+  text-shadow: 4px 4px 0 #3a3226, 8px 8px 0 rgba(0, 0, 0, 0.35); /* 새로 추가: 블록 느낌 그림자 */
+  margin-bottom: 18px;                           /* 새로 추가 */
+}
+.menu-buttons, .menu-row {                       /* 새로 추가 */
+  display: flex;                                 /* 새로 추가 */
+  gap: 8px;                                      /* 새로 추가 */
+}
+.menu-buttons { flex-direction: column; }        /* 새로 추가: 세로로 쌓기 */
+.menu-btn {                                      /* 새로 추가: 돌 판 모양 버튼 */
+  width: 320px;                                  /* 새로 추가 */
+  padding: 10px 0;                               /* 새로 추가 */
+  font-size: 18px;                               /* 새로 추가 */
+  font-family: inherit;                          /* 새로 추가 */
+  color: #f2f2f2;                                /* 새로 추가 */
+  background: linear-gradient(#8a8a8a, #6b6b6b); /* 새로 추가 */
+  border: 2px solid #1e1e1e;                     /* 새로 추가 */
+  box-shadow: inset 2px 2px 0 #b5b5b5, inset -2px -2px 0 #4a4a4a; /* 새로 추가 */
+  text-shadow: 2px 2px 0 #333;                   /* 새로 추가 */
+  cursor: pointer;                               /* 새로 추가 */
+}
+.menu-btn:hover { background: linear-gradient(#8f9fc0, #6f7fa4); } /* 새로 추가: 올리면 푸르게 */
+.menu-btn.small { width: 156px; }                /* 새로 추가 */
+.menu-btn:disabled { opacity: 0.45; cursor: default; } /* 새로 추가 */
+#world-list {                                    /* 새로 추가: 세계 목록 */
+  width: 480px;                                  /* 새로 추가 */
+  max-height: 300px;                             /* 새로 추가 */
+  overflow-y: auto;                              /* 새로 추가 */
+  background: rgba(0, 0, 0, 0.55);               /* 새로 추가 */
+  border: 2px solid #111;                        /* 새로 추가 */
+  padding: 4px;                                  /* 새로 추가 */
+}
+.world-item {                                    /* 새로 추가: 세계 한 줄 */
+  padding: 8px 10px;                             /* 새로 추가 */
+  border: 2px solid transparent;                 /* 새로 추가 */
+  cursor: pointer;                               /* 새로 추가 */
+  text-align: left;                              /* 새로 추가 */
+}
+.world-item.selected { border-color: #ddd; background: rgba(255, 255, 255, 0.08); } /* 새로 추가 */
+.world-item .world-name { font-size: 17px; color: #fff; } /* 새로 추가 */
+.world-item .world-meta { font-size: 13px; color: #aaa; } /* 새로 추가 */
+.world-empty { padding: 30px; color: #aaa; }     /* 새로 추가 */
+.field {                                         /* 새로 추가: 세계 설정 한 줄 */
+  width: 420px;                                  /* 새로 추가 */
+  display: flex;                                 /* 새로 추가 */
+  justify-content: space-between;                /* 새로 추가 */
+  align-items: center;                           /* 새로 추가 */
+  gap: 12px;                                     /* 새로 추가 */
+  font-size: 16px;                               /* 새로 추가 */
+  color: #eee;                                   /* 새로 추가 */
+}
+.field input[type=text], .field select {         /* 새로 추가 */
+  width: 240px;                                  /* 새로 추가 */
+  padding: 6px;                                  /* 새로 추가 */
+  font-size: 15px;                               /* 새로 추가 */
+  font-family: inherit;                          /* 새로 추가 */
+  background: #000;                              /* 새로 추가 */
+  color: #fff;                                   /* 새로 추가 */
+  border: 2px solid #a0a0a0;                     /* 새로 추가 */
+}
+.field.check { justify-content: flex-start; }    /* 새로 추가 */
+.field.slider input { flex: 1; }                 /* 새로 추가 */
+.field.slider span { width: 56px; text-align: right; } /* 새로 추가: 지금 값 */
+.server-box {                                    /* 새로 추가 */
+  width: 420px;                                  /* 새로 추가 */
+  padding: 12px;                                 /* 새로 추가 */
+  background: rgba(0, 0, 0, 0.55);               /* 새로 추가 */
+  border: 2px solid #111;                        /* 새로 추가 */
+  text-align: left;                              /* 새로 추가 */
+}
+.server-name { color: #fff; font-size: 17px; }   /* 새로 추가 */
+.server-desc { color: #aaa; font-size: 13px; margin-top: 4px; } /* 새로 추가 */
+.menu-message { color: #ff8a80; min-height: 20px; } /* 새로 추가 */
+#click-resume {                                  /* 새로 추가: 창 닫은 뒤 작은 안내 */
+  position: fixed;                               /* 새로 추가 */
+  left: 50%;                                     /* 새로 추가 */
+  top: 40%;                                      /* 새로 추가 */
+  transform: translateX(-50%);                   /* 새로 추가 */
+  padding: 6px 14px;                             /* 새로 추가 */
+  background: rgba(0, 0, 0, 0.5);                /* 새로 추가 */
+  color: #fff;                                   /* 새로 추가 */
+  pointer-events: none;                          /* 새로 추가: 클릭은 화면이 받음 */
+  z-index: 15;                                   /* 새로 추가 */
+}
+
+body.title-mode #hotbar,                         /* 새로 추가: 타이틀 화면에서는 게임 화면 표시를 숨김 */
+body.title-mode #status-bars,                    /* 새로 추가 */
+body.title-mode #crosshair,                      /* 새로 추가 */
+body.title-mode #chat-log { display: none; }     /* 새로 추가 */
+.menu-screen { cursor: default; }                /* 새로 추가: 메뉴는 보통 화살표 */
+
+/* ===== 크리에이티브 인벤토리 탭·검색·삭제 칸 ===== 새로 추가 */
+#creative-tabs {                                 /* 새로 추가: 위쪽 탭 줄 */
+  display: flex;                                 /* 새로 추가 */
+  gap: 3px;                                      /* 새로 추가 */
+  margin-bottom: 8px;                            /* 새로 추가 */
+}
+#creative-tabs.hidden, #creative-search.hidden { display: none; } /* 새로 추가 */
+.creative-tab {                                  /* 새로 추가: 탭 하나 (아이콘) */
+  position: relative;                            /* 새로 추가 */
+  width: 44px;                                   /* 새로 추가 */
+  height: 40px;                                  /* 새로 추가 */
+  background: #3a3f47;                           /* 새로 추가 */
+  border: 2px solid #555c66;                     /* 새로 추가 */
+  border-bottom: none;                           /* 새로 추가 */
+  border-radius: 4px 4px 0 0;                    /* 새로 추가 */
+  cursor: pointer;                               /* 새로 추가 */
+  display: flex;                                 /* 새로 추가 */
+  align-items: center;                           /* 새로 추가 */
+  justify-content: center;                       /* 새로 추가 */
+  font-size: 20px;                               /* 새로 추가 */
+}
+.creative-tab img { width: 28px; height: 28px; image-rendering: pixelated; } /* 새로 추가 */
+.creative-tab.active { background: #6b7280; height: 44px; margin-top: -4px; } /* 새로 추가: 고른 탭은 튀어나옴 */
+.creative-tab:hover { background: #4b5360; }    /* 새로 추가 */
+#creative-search {                               /* 새로 추가 */
+  width: 100%;                                   /* 새로 추가 */
+  box-sizing: border-box;                        /* 새로 추가 */
+  margin-bottom: 6px;                            /* 새로 추가 */
+  padding: 6px;                                  /* 새로 추가 */
+  font: 15px "Malgun Gothic", sans-serif;        /* 새로 추가 */
+  background: #000;                              /* 새로 추가 */
+  color: #fff;                                   /* 새로 추가 */
+  border: 2px solid #a0a0a0;                     /* 새로 추가 */
+}
+#inventory-hotbar { position: relative; }        /* 새로 추가 */
+.inventory-panel .slot.trash {                   /* 새로 추가: 아이템 삭제 칸 (단축칸 오른쪽) */
+  position: absolute;                            /* 새로 추가 */
+  right: -56px;                                  /* 새로 추가 */
+  top: 0;                                        /* 새로 추가 */
+  background: #5a2626;                           /* 새로 추가 */
+}
+.inventory-panel .slot.trash::after {            /* 새로 추가: X 표시 */
+  content: '✕';                                  /* 새로 추가 */
+  position: absolute;                            /* 새로 추가 */
+  inset: 0;                                      /* 새로 추가 */
+  display: flex;                                 /* 새로 추가 */
+  align-items: center;                           /* 새로 추가 */
+  justify-content: center;                       /* 새로 추가 */
+  color: #ffb4b4;                                /* 새로 추가 */
+  font-size: 22px;                               /* 새로 추가 */
+}
+.inventory-panel.creative-items-mode #crafting-area,   /* 새로 추가: 아이템 탭에서는 조합 칸·가방 숨김 (단축칸만) */
+.inventory-panel.creative-items-mode #main-inventory { display: none; } /* 새로 추가 */
+.inventory-panel.creative-ui { padding-right: 76px; } /* 새로 추가: 삭제 칸이 창 안에 들어오게 */
+
+/* ===== 갑옷 칸·갑옷 막대·거래 창·잠자기 ===== 새로 추가 */
+#armor-slots {                                   /* 새로 추가: 내 캐릭터 왼쪽 세로 4칸 */
+  display: flex;                                 /* 새로 추가 */
+  flex-direction: column;                        /* 새로 추가 */
+  gap: 3px;                                      /* 새로 추가 */
+  margin-right: 6px;                             /* 새로 추가 */
+}
+#armor-slots .slot.empty-armor::before {         /* 새로 추가: 빈 갑옷 칸에 흐린 글자 */
+  content: attr(data-hint);                      /* 새로 추가 */
+  position: absolute;                            /* 새로 추가 */
+  inset: 0;                                      /* 새로 추가 */
+  display: flex;                                 /* 새로 추가 */
+  align-items: center;                           /* 새로 추가 */
+  justify-content: center;                       /* 새로 추가 */
+  color: #6b7280;                                /* 새로 추가 */
+  font-size: 11px;                               /* 새로 추가 */
+}
+#armor-bar {                                     /* 새로 추가: 하트 위 갑옷 점수 */
+  position: absolute;                            /* 새로 추가 */
+  left: 0;                                       /* 새로 추가 */
+  bottom: 22px;                                  /* 새로 추가 */
+  display: flex;                                 /* 새로 추가 */
+  gap: 1px;                                      /* 새로 추가 */
+}
+#trade-screen {                                  /* 새로 추가 */
+  position: fixed;                               /* 새로 추가 */
+  inset: 0;                                      /* 새로 추가 */
+  display: flex;                                 /* 새로 추가 */
+  align-items: center;                           /* 새로 추가 */
+  justify-content: center;                       /* 새로 추가 */
+  background: rgba(0, 0, 0, 0.45);               /* 새로 추가 */
+  z-index: 20;                                   /* 새로 추가 */
+}
+#trade-screen.hidden { display: none; }          /* 새로 추가 */
+.trade-panel { min-width: 420px; }               /* 새로 추가 */
+#trade-title { font-size: 18px; margin-bottom: 10px; color: #fff; } /* 새로 추가 */
+.trade-row {                                     /* 새로 추가: 거래 한 줄 */
+  display: flex;                                 /* 새로 추가 */
+  align-items: center;                           /* 새로 추가 */
+  gap: 8px;                                      /* 새로 추가 */
+  padding: 6px;                                  /* 새로 추가 */
+  margin-bottom: 4px;                            /* 새로 추가 */
+  background: #23272d;                           /* 새로 추가 */
+  border: 2px solid #555c66;                     /* 새로 추가 */
+}
+.trade-row .trade-arrow { color: #ccc; font-size: 20px; margin: 0 6px; } /* 새로 추가 */
+.trade-row .trade-name { flex: 1; color: #ddd; font-size: 13px; } /* 새로 추가 */
+.trade-row button {                              /* 새로 추가 */
+  padding: 6px 14px;                             /* 새로 추가 */
+  font: bold 14px "Malgun Gothic", sans-serif;   /* 새로 추가 */
+  color: #fff;                                   /* 새로 추가 */
+  background: #3f7d3a;                           /* 새로 추가 */
+  border: 2px solid #1e1e1e;                     /* 새로 추가 */
+  cursor: pointer;                               /* 새로 추가 */
+}
+.trade-row button:disabled { background: #555; color: #999; cursor: default; } /* 새로 추가: 재료가 모자람 */
+#sleep-overlay {                                 /* 새로 추가: 잠들 때 까맣게 */
+  position: fixed;                               /* 새로 추가 */
+  inset: 0;                                      /* 새로 추가 */
+  background: #000;                              /* 새로 추가 */
+  opacity: 0;                                    /* 새로 추가 */
+  pointer-events: none;                          /* 새로 추가 */
+  transition: opacity 1.2s;                      /* 새로 추가 */
+  z-index: 30;                                   /* 새로 추가 */
+}
+#sleep-overlay.on { opacity: 1; }                /* 새로 추가 */
+
+/* 새로 추가: 차원문에 서 있으면 화면이 보랏빛으로 */
+#portal-overlay {                                  /* 새로 추가 */
+  position: fixed; inset: 0; pointer-events: none; /* 새로 추가 */
+  background: radial-gradient(circle, rgba(150, 70, 230, 0.35), rgba(70, 20, 140, 0.85)); /* 새로 추가 */
+  opacity: 0; transition: opacity 0.2s; z-index: 30; /* 새로 추가 */
+}                                                  /* 새로 추가 */
+/* 새로 추가: 엔더 보스 체력 막대 */
+#boss-bar {                                        /* 새로 추가 */
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%); /* 새로 추가 */
+  width: 420px; text-align: center; z-index: 25; pointer-events: none; /* 새로 추가 */
+}                                                  /* 새로 추가 */
+#boss-bar.hidden { display: none; }                /* 새로 추가 */
+#boss-bar .boss-name { color: #f0e2ff; font-size: 14px; text-shadow: 1px 1px 0 #000; margin-bottom: 4px; } /* 새로 추가 */
+#boss-bar .boss-track { height: 10px; background: #2a1838; border: 2px solid #120a1a; } /* 새로 추가 */
+#boss-bar .boss-fill { height: 100%; width: 100%; background: linear-gradient(#d08cff, #8a3ed0); } /* 새로 추가 */
+
+/* ===== 표지 화면 ===== 새로 추가 */
+#start-screen {                                  /* 새로 추가: 풍경이 잘 보이게 위·아래만 살짝 어둡게 */
+  background: linear-gradient(rgba(10, 20, 40, 0.28), rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.45)); /* 새로 추가 */
+  justify-content: flex-start;                   /* 새로 추가: 로고는 위, 버튼은 아래 */
+  padding-top: 5vh;                              /* 새로 추가 */
+}
+#start-screen .menu-buttons { margin-top: auto; } /* 새로 추가: 버튼을 아래쪽으로 */
+#start-screen .help { margin-bottom: 3vh; }      /* 새로 추가 */
+.cover-logo { text-align: center; }              /* 새로 추가 */
+#start-screen .game-title {                      /* 새로 추가: 돌을 깎은 듯한 두꺼운 입체 글씨 */
+  font-size: 96px;                               /* 새로 추가 */
+  font-weight: 900;                              /* 새로 추가 */
+  letter-spacing: 6px;                           /* 새로 추가 */
+  margin: 0;                                     /* 새로 추가 */
+  color: #d9d4c8;                                /* 새로 추가: 글자 윗면 (밝은 돌색) */
+  -webkit-text-stroke: 3px #2b2620;              /* 새로 추가: 검은 테두리 */
+  text-shadow:                                   /* 새로 추가: 아래로 여러 겹 쌓아 블록 두께를 만듦 */
+    0 2px 0 #9c968a, 0 4px 0 #8a8478, 0 6px 0 #78726a, 0 8px 0 #66605a, /* 새로 추가 */
+    0 10px 0 #2b2620, 0 14px 12px rgba(0, 0, 0, 0.45); /* 새로 추가 */
+  transform: perspective(500px) rotateX(14deg);  /* 새로 추가: 살짝 눕혀 입체감 */
+}
+.cover-sub {                                     /* 새로 추가: 로고 아래 작은 글 */
+  margin-top: 14px;                              /* 새로 추가 */
+  font-size: 18px;                               /* 새로 추가 */
+  color: #fff3c4;                                /* 새로 추가 */
+  text-shadow: 2px 2px 0 #3a3226;                /* 새로 추가 */
+  letter-spacing: 2px;                           /* 새로 추가 */
+}
+
+/* ===== 상자 칸 ===== 새로 추가 */
+#chest-area { display: grid; grid-template-columns: repeat(9, 44px); gap: 3px; margin-bottom: 14px; } /* 새로 추가 */
+#chest-area.hidden { display: none; } /* 새로 추가 */
+
+#click-resume { display: none !important; }        /* 바뀜: '클릭하면 계속' 같은 안내는 절대 안 보임 */
+
+.inventory-help { display: none !important; }      /* 바뀜: 마크처럼 창 안에 안내 글 없음 */
+
+/* ===== 다. 경험치 줄 (단축칸 바로 위) ===== 새로 추가 */
+#status-bars { bottom: 74px; }                     /* 바뀜: 경험치 줄 자리만큼 위로 */
+#xp-bar {                                          /* 새로 추가 */
+  position: fixed;                                 /* 새로 추가 */
+  left: 50%;                                       /* 새로 추가 */
+  bottom: 64px;                                    /* 새로 추가 */
+  width: 456px;                                    /* 새로 추가 */
+  height: 7px;                                     /* 새로 추가 */
+  transform: translateX(-50%);                     /* 새로 추가 */
+  background: #1b1b1b;                             /* 새로 추가 */
+  border: 1px solid #000;                          /* 새로 추가 */
+  pointer-events: none;                            /* 새로 추가 */
+}
+#xp-fill { height: 100%; width: 0; background: linear-gradient(#a8f05a, #6cc020); } /* 새로 추가 */
+#xp-level {                                        /* 새로 추가: 가운데 초록 레벨 숫자 */
+  position: absolute;                              /* 새로 추가 */
+  left: 50%;                                       /* 새로 추가 */
+  bottom: 2px;                                     /* 새로 추가 */
+  transform: translateX(-50%);                     /* 새로 추가 */
+  color: #80ff20;                                  /* 새로 추가 */
+  font: bold 16px monospace;                       /* 새로 추가 */
+  text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000; /* 새로 추가 */
+}
+#xp-bar.hidden, #offhand-slot.hidden, #map-view.hidden, #adv-screen.hidden, #station-area.hidden { display: none; } /* 새로 추가 */
+
+/* ===== 다. 왼손 칸 (단축칸 왼쪽) ===== 새로 추가 */
+#offhand-slot {                                    /* 새로 추가 */
+  position: fixed;                                 /* 새로 추가 */
+  left: calc(50% - 290px);                         /* 새로 추가 */
+  bottom: 14px;                                    /* 새로 추가 */
+  background: rgba(0, 0, 0, 0.35);                 /* 새로 추가 */
+  pointer-events: none;                            /* 새로 추가 */
+}
+
+/* ===== 다. 물약 효과 (오른쪽 위) ===== 새로 추가 */
+#effects-hud { position: fixed; top: 8px; right: 8px; display: flex; gap: 4px; pointer-events: none; } /* 새로 추가 */
+.effect-box { width: 26px; height: 26px; background: rgba(40, 40, 40, 0.8); border: 2px solid #8b8b8b; display: flex; align-items: center; justify-content: center; } /* 새로 추가 */
+.effect-box img { width: 18px; height: 18px; image-rendering: pixelated; } /* 새로 추가 */
+.effect-box.blink { opacity: 0.45; }              /* 새로 추가 */
+
+/* ===== 다. 마법이 걸린 아이템: 보랏빛이 흐름 ===== 새로 추가 */
+.slot.enchanted::after {                           /* 새로 추가 */
+  content: '';                                     /* 새로 추가 */
+  position: absolute;                              /* 새로 추가 */
+  inset: 4px;                                      /* 새로 추가 */
+  background: linear-gradient(115deg, transparent 30%, rgba(190, 120, 255, 0.55) 45%, transparent 60%); /* 새로 추가 */
+  background-size: 300% 300%;                      /* 새로 추가 */
+  animation: ench-glint 2.4s linear infinite;      /* 새로 추가 */
+  mix-blend-mode: screen;                          /* 새로 추가 */
+  pointer-events: none;                            /* 새로 추가 */
+}
+@keyframes ench-glint { 0% { background-position: 100% 100%; } 100% { background-position: 0% 0%; } } /* 새로 추가 */
+
+/* ===== 다. 도전과제 알림 (오른쪽 위에서 내려옴) ===== 새로 추가 */
+#adv-toast {                                       /* 새로 추가 */
+  position: fixed;                                 /* 새로 추가 */
+  top: 8px;                                        /* 새로 추가 */
+  right: -340px;                                   /* 새로 추가 */
+  width: 300px;                                    /* 새로 추가 */
+  display: flex;                                   /* 새로 추가 */
+  align-items: center;                             /* 새로 추가 */
+  gap: 10px;                                       /* 새로 추가 */
+  padding: 8px 12px;                               /* 새로 추가 */
+  background: #212121;                             /* 새로 추가 */
+  border: 3px solid #555;                          /* 새로 추가 */
+  box-shadow: inset 0 0 0 2px #111;                /* 새로 추가 */
+  transition: right 0.4s;                          /* 새로 추가 */
+  pointer-events: none;                            /* 새로 추가 */
+  z-index: 50;                                     /* 새로 추가 */
+}
+#adv-toast.show { right: 8px; }                    /* 새로 추가 */
+#adv-toast img { width: 32px; height: 32px; image-rendering: pixelated; } /* 새로 추가 */
+.toast-head { color: #f8e04a; font: bold 14px monospace; } /* 새로 추가 */
+.toast-title { color: #fff; font: 14px monospace; } /* 새로 추가 */
+
+/* ===== 다. 도전과제 창 (L) ===== 새로 추가 */
+#adv-screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); z-index: 40; } /* 새로 추가 */
+.adv-panel { position: relative; width: 620px; padding: 10px; background: #c6c6c6; border: 3px solid #000; box-shadow: inset 3px 3px #fff, inset -3px -3px #555; } /* 새로 추가 */
+.adv-title { font: bold 15px monospace; color: #3f3f3f; margin-bottom: 6px; } /* 새로 추가 */
+.adv-tabs { display: flex; gap: 4px; margin-bottom: 6px; } /* 새로 추가 */
+.adv-tab { width: 40px; height: 36px; display: flex; align-items: center; justify-content: center; background: #8b8b8b; border: 2px solid #373737; cursor: pointer; } /* 새로 추가 */
+.adv-tab.on { background: #c6c6c6; border-bottom-color: #c6c6c6; } /* 새로 추가 */
+.adv-tab img { width: 24px; height: 24px; image-rendering: pixelated; } /* 새로 추가 */
+.adv-tree { position: relative; min-height: 200px; max-height: 420px; overflow: auto; background: #6b4a2a; border: 2px solid #373737; } /* 새로 추가: 흙빛 바탕 */
+.adv-lines { position: absolute; left: 0; top: 0; } /* 새로 추가 */
+.adv-node { position: absolute; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: #8b8b8b; border: 3px solid #3a3a3a; cursor: default; } /* 새로 추가 */
+.adv-node.done { background: #e8c83a; border-color: #7a5a10; } /* 새로 추가: 이룬 것은 금빛 */
+.adv-node img { width: 24px; height: 24px; image-rendering: pixelated; } /* 새로 추가 */
+.adv-tip { position: absolute; padding: 6px 10px; background: #1a1a5a; color: #fff; font: 13px monospace; border: 2px solid #2a2a8a; white-space: nowrap; pointer-events: none; z-index: 2; } /* 새로 추가 */
+.adv-tip.hidden { display: none; } /* 새로 추가 */
+
+/* ===== 다. 마법 부여대·양조대 창 ===== 새로 추가 */
+#station-area { position: relative; height: 150px; margin-bottom: 8px; } /* 새로 추가 */
+#station-area .slot { position: absolute; } /* 새로 추가 */
+.enchant-ui .ench-item { left: 30px; top: 60px; } /* 새로 추가 */
+.enchant-ui .ench-lapis-slot { left: 80px; top: 60px; } /* 새로 추가 */
+.ench-options { position: absolute; left: 140px; top: 10px; width: 260px; } /* 새로 추가 */
+.ench-option { height: 38px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; padding: 0 6px; background: #a8a090; border: 2px solid #4a4438; cursor: pointer; font: 13px monospace; } /* 새로 추가 */
+.ench-option:hover { background: #c8bea8; } /* 새로 추가 */
+.ench-option.locked { background: #6a6458; color: #3a3a3a; cursor: default; } /* 새로 추가 */
+.ench-option.empty { background: #8a8478; cursor: default; } /* 새로 추가 */
+.ench-lapis { width: 18px; height: 18px; background: #2a5ad0; color: #fff; text-align: center; font-weight: bold; border: 1px solid #14348a; } /* 새로 추가 */
+.ench-words { flex: 1; color: #685e4a; overflow: hidden; white-space: nowrap; letter-spacing: 1px; } /* 새로 추가 */
+.ench-cost { color: #80ff20; font-weight: bold; text-shadow: 1px 1px #000; } /* 새로 추가 */
+.ench-option.locked .ench-cost { color: #407010; } /* 새로 추가 */
+.brew-ui .brew-fuel { left: 20px; top: 10px; } /* 새로 추가 */
+.brew-ui .brew-ingredient { left: 180px; top: 10px; } /* 새로 추가 */
+.brew-ui .brew-bottle-0 { left: 120px; top: 96px; } /* 새로 추가 */
+.brew-ui .brew-bottle-1 { left: 180px; top: 106px; } /* 새로 추가 */
+.brew-ui .brew-bottle-2 { left: 240px; top: 96px; } /* 새로 추가 */
+.brew-progress { position: absolute; left: 236px; top: 10px; width: 10px; height: 44px; background: #555; } /* 새로 추가 */
+.brew-progress div { width: 100%; height: 0; background: #f0f0f0; } /* 새로 추가 */
+.brew-fuel-bar { position: absolute; left: 20px; top: 60px; width: 44px; height: 6px; background: #555; } /* 새로 추가 */
+.brew-fuel-bar div { height: 100%; width: 0; background: #f0a020; } /* 새로 추가 */
+
+/* ===== 다. 지도 (들고 있으면 화면 아래 가운데) ===== 새로 추가 */
+#map-view {                                        /* 새로 추가 */
+  position: fixed;                                 /* 새로 추가 */
+  left: 50%;                                       /* 새로 추가 */
+  bottom: 110px;                                   /* 새로 추가 */
+  width: 300px;                                    /* 새로 추가 */
+  height: 300px;                                   /* 새로 추가 */
+  transform: translateX(-50%) rotate(-2deg);       /* 새로 추가 */
+  image-rendering: pixelated;                      /* 새로 추가 */
+  border: 10px solid #d8c088;                      /* 새로 추가: 종이 테두리 */
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);       /* 새로 추가 */
+  pointer-events: none;                            /* 새로 추가 */
+}
+
+.slot { position: relative; }                    /* 새로 추가: 마법 반짝임 자리 */
+
+/* 마. 어둠 효과: 화면 가장자리부터 어두워짐 */
+#darkness-overlay { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 15%, rgba(0,0,0,0.94) 72%); z-index: 1; }
+
+/* 사. 몸에 불이 붙으면 화면 아래가 불꽃으로 일렁임 */
+#fire-overlay { position: fixed; left: 0; right: 0; bottom: 0; height: 45%; pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 1; background: linear-gradient(to top, rgba(255,120,20,0.75), rgba(255,180,40,0.35) 45%, rgba(255,80,0,0) 100%); animation: fireFlicker 0.25s infinite alternate; }
+@keyframes fireFlicker { from { filter: brightness(1); transform: scaleY(1); transform-origin: bottom; } to { filter: brightness(1.25); transform: scaleY(1.08); transform-origin: bottom; } }
+
+/* ===== 사 다음: 마인크래프트 느낌 화면 (색·테두리만 직접 맞춤, 원본 그림 파일은 안 씀) ===== */
+.inventory-panel {                                 /* 새로 추가: 밝은 회색 판 + 입체 테두리 */
+  background: #c6c6c6;                             /* 새로 추가 */
+  border: 2px solid #000;                          /* 새로 추가 */
+  border-radius: 4px;                              /* 새로 추가 */
+  box-shadow: inset 3px 3px 0 #ffffff, inset -3px -3px 0 #555555, 0 8px 30px rgba(0,0,0,0.5); /* 새로 추가 */
+  color: #404040;                                  /* 새로 추가 */
+}
+#inventory-title, .inventory-panel h3, .inventory-panel .panel-title { color: #404040; font-weight: normal; } /* 새로 추가: 어두운 회색 제목 */
+.inventory-panel .slot {                           /* 새로 추가: 움푹 들어간 칸 */
+  background: #8b8b8b;                             /* 새로 추가 */
+  border: none;                                    /* 새로 추가 */
+  border-radius: 0;                                /* 새로 추가 */
+  box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #ffffff; /* 새로 추가 */
+}
+.inventory-panel .slot:hover { background: #a8a8a8; }  /* 새로 추가: 올리면 살짝 밝게 */
+.inventory-panel .slot img { left: 6px; top: 6px; }    /* 새로 추가 */
+.inventory-help, .inventory-panel .help { color: #555; } /* 새로 추가 */
+#player-preview { background: #000 !important; } /* 새로 추가: 캐릭터 칸은 검은 바탕 */
+.crafting-arrow { color: #8b8b8b; text-shadow: 1px 1px 0 #fff; } /* 새로 추가 */
+.slot .count { font-family: monospace; text-shadow: 2px 2px 0 #3f3f3f; } /* 새로 추가: 숫자 그림자 */
+#hotbar {                                          /* 새로 추가: 어두운 띠 단축칸 */
+  gap: 0;                                          /* 새로 추가 */
+  padding: 2px;                                    /* 새로 추가 */
+  background: rgba(0, 0, 0, 0.45);                 /* 새로 추가 */
+  border: 2px solid #1f1f1f;                       /* 새로 추가 */
+  border-radius: 0;                                /* 새로 추가 */
+  box-shadow: inset 0 0 0 2px #6f6f6f;             /* 새로 추가 */
+}
+#hotbar .slot {                                    /* 새로 추가 */
+  background: transparent;                         /* 새로 추가 */
+  border: 2px solid rgba(140, 140, 140, 0.55);     /* 새로 추가 */
+  border-radius: 0;                                /* 새로 추가 */
+}
+#hotbar .slot.selected {                           /* 새로 추가: 고른 칸은 두꺼운 흰 테 */
+  border: 3px solid #f4f4f4;                       /* 새로 추가 */
+  outline: 2px solid #2a2a2a;                      /* 새로 추가 */
+  background: rgba(255, 255, 255, 0.08);           /* 새로 추가 */
+  transform: scale(1.1);                           /* 새로 추가 */
+  z-index: 1;                                      /* 새로 추가 */
+}
+.menu-btn, #respawn-button {                       /* 새로 추가: 돌 버튼 (회색 + 위 밝고 아래 어두운 테) */
+  background: #6f6f6f;                             /* 새로 추가 */
+  border: 2px solid #000;                          /* 새로 추가 */
+  border-radius: 0;                                /* 새로 추가 */
+  box-shadow: inset 2px 2px 0 #a9a9a9, inset -2px -3px 0 #4a4a4a; /* 새로 추가 */
+  color: #e0e0e0;                                  /* 새로 추가 */
+  text-shadow: 2px 2px 0 #383838;                  /* 새로 추가 */
+}
+.menu-btn:hover, #respawn-button:hover {           /* 새로 추가: 올리면 푸른빛 + 흰 테 */
+  background: #7d86b8;                             /* 새로 추가 */
+  border-color: #fff;                              /* 새로 추가 */
+  box-shadow: inset 2px 2px 0 #b8c0ec, inset -2px -3px 0 #545c8a; /* 새로 추가 */
+  color: #ffffa0;                                  /* 새로 추가 */
+}
+.menu-btn:disabled { background: #4a4a4a; color: #a0a0a0; box-shadow: none; } /* 새로 추가 */
+#chat-log div { background: rgba(0, 0, 0, 0.5); text-shadow: 1px 1px 0 #3f3f3f; } /* 새로 추가: 채팅 줄 반투명 검정 */
+#item-name { text-shadow: 2px 2px 0 #3f3f3f; font-weight: normal; } /* 새로 추가 */
+#mc-tooltip {                                      /* 새로 추가: 아이템 이름 말풍선 (검은 판 + 보라 테두리) */
+  position: fixed; display: none; z-index: 50; pointer-events: none; /* 새로 추가 */
+  padding: 4px 7px; background: rgba(16, 0, 16, 0.94); /* 새로 추가 */
+  border: 2px solid #2a0b5c; outline: 1px solid #100010; /* 새로 추가 */
+  font-size: 14px; text-shadow: 2px 2px 0 #3f3f3f; white-space: nowrap; line-height: 1.35; /* 새로 추가 */
+}
+
+/* ===== 작업자 A: 하드코어 죽음 화면 버튼 · 관전 모드 화면 · 부드러운 조명 버튼 ===== */
+.hc-death-btn { display: block; margin: 12px auto 0; min-width: 280px; padding: 10px 20px; font: 18px "Malgun Gothic", sans-serif; cursor: pointer; } /* 새로 추가 */
+body.spectator-mode #hotbar, body.spectator-mode #status-bars, body.spectator-mode #xp-bar, body.spectator-mode #offhand-slot, body.spectator-mode #item-name { display: none !important; } /* 새로 추가: 관전 모드는 단축칸·하트 숨김 */
+#opt-smooth { display: block; margin: 8px auto; min-width: 300px; } /* 새로 추가 */
